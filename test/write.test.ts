@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { canonicalAddress } from "../src/commands/writes.js";
 import { TransportError } from "../src/ros/transport.js";
 import { portSpecIncludes } from "../src/write/protected.js";
 import { sameValue } from "../src/write/ops.js";
@@ -182,6 +183,24 @@ describe("addr-list", () => {
     expect((await cli(["addr-list", "add", "X", "10.0.0.1,10.0.0.2"])).code).toBe(2);
     expect((await cli(["addr-list", "remove", "blocked", "203.0.113.66"])).out).toContain("is dynamic");
     expect((await cli(["addr-list", "remove", "HA_ALLOW", "192.168.100.10"])).out).toContain("protected prefix HA_");
+  });
+
+  // RouterOS lưu `1.2.3.4/32` thành `1.2.3.4`: không chuẩn hoá thì remove báo no-op dù entry còn đó.
+  it("writes IPv4 the way RouterOS stores it, so /32 adds and removes match", async () => {
+    const add = await cli(["addr-list", "add", "AXI_TEST", "192.0.2.8/32", "--confirm"]);
+    expect(add.code).toBe(0);
+    expect(add.out).toMatch(/^changes\[1\]: add list=AXI_TEST address=192.0.2.8$/m);
+    const rows = () => (ds["/ip/firewall/address-list"] as Rows).filter((r) => r["list"] === "AXI_TEST");
+    expect(rows()).toEqual([expect.objectContaining({ address: "192.0.2.8" })]);
+    expect((await cli(["addr-list", "add", "AXI_TEST", "192.0.2.8/32", "--confirm"])).out).toMatch(/^result: no-op$/m);
+    const rm = await cli(["addr-list", "remove", "AXI_TEST", "192.0.2.8/32", "--confirm"]);
+    expect(rm.out).toMatch(/^result: applied$/m);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("sends the network address for a CIDR with host bits", async () => {
+    await cli(["addr-list", "add", "AXI_TEST", "10.0.0.5/24", "--confirm"]);
+    expect(writes().map((r) => r.body)).toEqual(['{"list":"AXI_TEST","address":"10.0.0.0/24"}']);
   });
 });
 
@@ -427,6 +446,22 @@ describe("helpers", () => {
     expect(portSpecIncludes("8000-8100,443", 443)).toBe(true);
     expect(portSpecIncludes("8000-8100", 80)).toBe(false);
     expect(portSpecIncludes(undefined, 80)).toBe(false);
+  });
+
+  it.each([
+    ["192.0.2.7", "192.0.2.7"],
+    ["192.0.2.7/32", "192.0.2.7"],
+    ["192.000.002.007", "192.0.2.7"],
+    ["10.0.0.5/24", "10.0.0.0/24"],
+    ["172.16.200.1/12", "172.16.0.0/12"],
+    ["0.0.0.0/0", "0.0.0.0/0"],
+    ["255.255.255.255/31", "255.255.255.254/31"],
+    ["10.0.0.1-10.0.0.9", "10.0.0.1-10.0.0.9"],
+    ["example.com", "example.com"],
+    ["300.1.1.1", "300.1.1.1"],
+    ["10.0.0.1/33", "10.0.0.1/33"],
+  ])("canonicalAddress(%s) = %s", (input, want) => {
+    expect(canonicalAddress(input)).toBe(want);
   });
 
   it("sameValue treats yes/true and missing/false as equal", () => {

@@ -141,8 +141,28 @@ export async function arpCommand(args: string[], rt: Runtime): Promise<Record<st
 
 export const ADDR_LIST_HELP = `usage: mikrotik-axi addr-list add <list> <address> [--comment c] [--confirm]
        mikrotik-axi addr-list remove <list> <address> [--confirm]
-description: Add/remove ONE firewall address-list entry: the right way to match several addresses (src-address does not take comma lists); ${WRITE_NOTE}
+description: Add/remove ONE firewall address-list entry: the right way to match several addresses (src-address does not take comma lists). IPv4 is written the way RouterOS stores it (1.2.3.4/32 → 1.2.3.4, 10.0.0.5/24 → 10.0.0.0/24); ${WRITE_NOTE}
 `;
+
+/**
+ * Dạng RouterOS lưu một địa chỉ IPv4 trong address-list: `1.2.3.4/32` → `1.2.3.4`, `10.0.0.5/24` →
+ * `10.0.0.0/24`, bỏ số 0 đầu octet. So khớp nguyên chuỗi với dạng khác thì `add` báo "did not take
+ * effect" dù đã ghi, `remove` báo no-op dù entry còn đó, và revert không tìm thấy entry. Gửi sẵn dạng
+ * chuẩn không đổi nghĩa (entry address-list là một prefix). Dải, tên miền, giá trị lạ giữ nguyên.
+ */
+export function canonicalAddress(value: string): string {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(value);
+  if (!m) return value;
+  const octets = m.slice(1, 5).map(Number);
+  const prefix = m[5] === undefined ? 32 : Number(m[5]);
+  if (octets.some((o) => o > 255) || prefix > 32) return value;
+  const [a, b, c, d] = octets as [number, number, number, number];
+  const ip = ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  const net = (ip & mask) >>> 0;
+  const dotted = [net >>> 24, (net >>> 16) & 255, (net >>> 8) & 255, net & 255].join(".");
+  return prefix === 32 ? dotted : `${dotted}/${prefix}`;
+}
 
 export async function addrListCommand(args: string[], rt: Runtime): Promise<Record<string, unknown>> {
   const { positionals, global, flags } = parseCommandArgs(
@@ -151,22 +171,19 @@ export async function addrListCommand(args: string[], rt: Runtime): Promise<Reco
     { ...CONFIRM_FLAG, comment: { type: "string", hint: "--comment <text>" } },
     3,
   );
-  const [sub, list, rawAddress] = positionals;
-  if ((sub !== "add" && sub !== "remove") || !list || !rawAddress) {
+  const [sub, list, raw] = positionals;
+  if ((sub !== "add" && sub !== "remove") || !list || !raw) {
     fail("usage: mikrotik-axi addr-list add|remove <list> <address>", "VALIDATION_ERROR", ["Run `mikrotik-axi addr-list --help`"]);
   }
   // Một địa chỉ / CIDR / dải / tên miền — KHÔNG danh sách phẩy (bẫy #3).
-  if (!/^[0-9A-Za-z.:/-]+$/.test(rawAddress)) {
-    fail(`addr-list: one address, CIDR, range or DNS name per entry, got ${rawAddress}`, "VALIDATION_ERROR", [
+  if (!/^[0-9A-Za-z.:/-]+$/.test(raw)) {
+    fail(`addr-list: one address, CIDR, range or DNS name per entry, got ${raw}`, "VALIDATION_ERROR", [
       "Run the command once per address",
     ]);
   }
+  const address = canonicalAddress(raw);
   const ctx = await connectForWrite(global, rt);
   const menu = "/ip/firewall/address-list";
-  // Phòng thủ: host /32 trên router thật được lưu dạng trần (CCR2004 7.25.1, 2026-11-20: 0/106 mục
-  // có đuôi "/32"). Nếu RouterOS chuẩn hoá "x/32" → "x" mà ta tìm theo "x/32" thì verify báo
-  // "not found" và revert không gỡ được ⇒ luôn tìm/so theo dạng trần.
-  const address = rawAddress.replace(/\/32$/, "");
   const command = `addr-list ${sub} ${list} ${address}`;
   const comment = typeof flags["comment"] === "string" ? flags["comment"] : undefined;
   const op =
