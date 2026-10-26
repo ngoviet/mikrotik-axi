@@ -372,6 +372,38 @@ describe("failures after the write was sent", () => {
     expect(rows).toEqual([expect.objectContaining({ address: "192.0.2.9" })]);
     expect((await cli(["revert", snapshotPath(add.out), "--confirm"])).code).toBe(0);
     expect((ds["/ip/firewall/address-list"] as Rows).filter((r) => r["list"] === "AXI_TEST")).toHaveLength(0);
+    });
+  });
+
+describe("revert safety: crafted snapshots", () => {
+  // Snapshot là file thường: một file tự soạn không được biến revert thành lệnh ghi tuỳ ý.
+  it.each([
+    ["a scheduler running a script", { op: "add", menu: "/system/scheduler", body: { name: "x", "on-event": ":log info x" }, match: { name: "x" } }],
+    ["a field other than disabled", { op: "set", menu: "/ip/firewall/filter", id: "*1", body: { action: "accept" } }],
+    ["a menu no write command sets", { op: "set", menu: "/ip/service", id: "*1", body: { disabled: "false" } }],
+    ["a malformed .id", { op: "set", menu: "/ip/firewall/filter", id: "*1/../x", body: { disabled: "true" } }],
+    ["an address-list add with extra fields", { op: "add", menu: "/ip/firewall/address-list", body: { list: "L", address: "192.0.2.1", "on-event": "x" }, match: { list: "L", address: "192.0.2.1" } }],
+    ["an add that re-creates another entry", { op: "add", menu: "/ip/firewall/address-list", body: { list: "L", address: "192.0.2.2" }, match: { list: "L", address: "192.0.2.1" } }],
+    ["a remove matched on other fields", { op: "remove", menu: "/ip/firewall/address-list", match: { comment: "x" } }],
+  ])("refuses a crafted snapshot asking for %s, before any request", async (_why, revert) => {
+    const crafted = join(snapDir, "crafted.json");
+    writeFileSync(
+      crafted,
+      JSON.stringify({ version: 1, created: "2026-10-26T00:00:00.000Z", device: "ccr2004", identity: "CCR2004", url: "https://192.168.100.1", command: "x", before: null, revert }),
+    );
+    const { code, out } = await cli(["revert", crafted, "--confirm"]);
+    expect(code).toBe(2);
+    expect(out).toContain("holds a revert this tool never produces");
+    expect(router.requests).toHaveLength(0);
+  });
+
+  it("an address-list remove snapshot keeps only fields revert may re-create", async () => {
+    (ds["/ip/firewall/address-list"] as Rows).push({ ".id": "*3C0", list: "AXI_TEST", address: "192.0.2.50", disabled: "false", dynamic: "false", comment: "c", "future-field": "x" });
+    const rm = await cli(["addr-list", "remove", "AXI_TEST", "192.0.2.50", "--confirm"]);
+    expect(rm.code).toBe(0);
+    const saved = JSON.parse(readFileSync(snapshotPath(rm.out), "utf8"));
+    expect(saved.revert.body).toEqual({ list: "AXI_TEST", address: "192.0.2.50", disabled: "false", comment: "c" });
+    expect((await cli(["revert", snapshotPath(rm.out), "--confirm"])).code).toBe(0);
   });
 });
 

@@ -4,7 +4,7 @@ import { assertNotDynamic, encodeId, type RosClient } from "../ros/client.js";
 import { toBool, type RosRecord } from "../ros/normalize.js";
 import { validateWrite, type RosBody } from "../ros/validate.js";
 import { assertNotProtected } from "./protected.js";
-import type { RevertSpec } from "./snapshot.js";
+import { RESTORABLE_FIELDS, type RevertSpec } from "./snapshot.js";
 
 export interface Step {
   method: "PATCH" | "POST" | "DELETE";
@@ -150,8 +150,14 @@ export async function removeOp(
     assertNotDynamic(menu, before[".id"] ?? "?", before);
     assertNotProtected(device, menu, before);
   }
+  // Chỉ giữ field revert được phép tái tạo (snapshot.ts) — field lạ sẽ làm revert bị từ chối.
+  const restorable = RESTORABLE_FIELDS[menu];
   const restore: RosBody = before
-    ? Object.fromEntries(Object.entries(before).filter(([k]) => !k.startsWith(".") && !READ_ONLY_KEYS.has(k)))
+    ? Object.fromEntries(
+        Object.entries(before).filter(
+          ([k]) => !k.startsWith(".") && !READ_ONLY_KEYS.has(k) && (!restorable || restorable.includes(k)),
+        ),
+      )
     : {};
   const id = before?.[".id"] ?? "";
   return {

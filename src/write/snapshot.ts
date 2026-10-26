@@ -63,6 +63,11 @@ const REVERTIBLE_SET: Record<string, readonly string[]> = {
   "/ip/dhcp-server/lease": ["address"],
 };
 const REVERTIBLE_LIST = "/ip/firewall/address-list";
+
+/** Field revert được tái tạo khi thêm lại entry đã xoá — removeOp chỉ ghi các field này vào snapshot. */
+export const RESTORABLE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  [REVERTIBLE_LIST]: ["list", "address", "comment", "disabled", "timeout"],
+};
 const ROS_ID = /^\*[0-9A-Fa-f]+$/;
 
 function stringBody(b: unknown, allowed?: readonly string[]): boolean {
@@ -85,7 +90,14 @@ function validRevert(r: unknown): r is RevertSpec {
       return !!keys && typeof x["id"] === "string" && ROS_ID.test(x["id"]) && stringBody(x["body"], keys);
     }
     case "add":
-      return x["menu"] === REVERTIBLE_LIST && stringBody(x["body"]) && listMatch(x["match"]);
+      // body chỉ được tái tạo đúng entry ghi trong match (không thêm địa chỉ vào list khác).
+      return (
+        x["menu"] === REVERTIBLE_LIST &&
+        stringBody(x["body"], RESTORABLE_FIELDS[REVERTIBLE_LIST]) &&
+        listMatch(x["match"]) &&
+        (x["body"] as RosBody)["list"] === (x["match"] as RosBody)["list"] &&
+        (x["body"] as RosBody)["address"] === (x["match"] as RosBody)["address"]
+      );
     case "remove":
       return x["menu"] === REVERTIBLE_LIST && listMatch(x["match"]);
     default:
@@ -111,3 +123,4 @@ export function loadSnapshot(path: string): Snapshot {
   }
   return s as Snapshot;
 }
+
