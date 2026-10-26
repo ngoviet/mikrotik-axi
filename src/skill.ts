@@ -4,7 +4,8 @@ import { COMMANDS, DESCRIPTION } from "./registry.js";
 // skill/SKILL.md SINH TỪ registry + luật kiểm (§8) — không sửa tay. `pnpm skill:build` ghi,
 // test/skill.test.ts fail nếu file lệch với mã.
 
-const RUN = "npx -y mikrotik-axi";
+// Bin đã cài từ checkout đã rà soát — `npx -y` có thể tải và chạy gói npm khác bản đó.
+const RUN = "mikrotik-axi";
 
 export function renderSkill(): string {
   const cmds = Object.entries(COMMANDS)
@@ -37,6 +38,9 @@ Run \`${RUN}\` with no arguments. It prints the home view:
 - \`dhcp\`: servers and bound leases
 - \`alerts[n]{id,message}\`: findings from the checks below (one per line)
 - \`help[]\`: the next command to run
+
+Always run the installed \`${RUN}\` binary. Never run it through \`npx\` and never run
+\`${RUN} update\`: both could replace the reviewed build with an unreviewed npm package.
 
 ## Commands
 

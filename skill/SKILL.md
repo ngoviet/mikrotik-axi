@@ -13,7 +13,7 @@ bad usage, exit 1 means the device or config failed.
 
 ## Start here
 
-Run `npx -y mikrotik-axi` with no arguments. It prints the home view:
+Run `mikrotik-axi` with no arguments. It prints the home view:
 
 - `device`: profile name, identity check, RouterOS version, uptime
 - `health`: cpu, memory, temperature
@@ -23,29 +23,32 @@ Run `npx -y mikrotik-axi` with no arguments. It prints the home view:
 - `alerts[n]{id,message}`: findings from the checks below (one per line)
 - `help[]`: the next command to run
 
+Always run the installed `mikrotik-axi` binary. Never run it through `npx` and never run
+`mikrotik-axi update`: both could replace the reviewed build with an unreviewed npm package.
+
 ## Commands
 
 | Command | What it returns |
 | --- | --- |
-| `npx -y mikrotik-axi home` | health summary + alerts (same as no arguments; accepts flags) |
-| `npx -y mikrotik-axi devices` | every profile device: identity check, version, reachability |
-| `npx -y mikrotik-axi health` | identity, board, version, uptime, cpu, memory, temperature, update status |
-| `npx -y mikrotik-axi wan [ips]` | PPPoE sessions per physical line; `ips` = public IP per session |
-| `npx -y mikrotik-axi routes <defaults\|rules>` | default routes per routing-table; /routing/rule vs mangle |
-| `npx -y mikrotik-axi dhcp [leases <server> \| move …]` | DHCP servers, bound leases, pool usage; WRITE: `move` one static reservation |
-| `npx -y mikrotik-axi vlans` | VLAN interfaces with addresses |
-| `npx -y mikrotik-axi iface [--type t]` | interfaces, running state, byte counters |
-| `npx -y mikrotik-axi fw <filter\|nat\|mangle\|raw> [check \| enable\|disable <.id>]` | firewall rules in order; mangle MSS/mark audit; WRITE: enable/disable a rule |
-| `npx -y mikrotik-axi services` | management services and their real ACL (available-from) |
-| `npx -y mikrotik-axi audit` | security audit: plaintext services, admin user, PPTP, open DNS/SNMP, UPnP, RouterBOOT… |
-| `npx -y mikrotik-axi ping <address> [--interface i \| --each-wan]` | ping FROM the router; --each-wan finds PPPoE sessions that run but lost their ISP route (needs policy test) |
-| `npx -y mikrotik-axi traceroute <address> [--interface i]` | traceroute FROM the router (needs policy test) |
-| `npx -y mikrotik-axi log [--topic t] [--since 1h] [--grep re]` | recent router log |
-| `npx -y mikrotik-axi export [diff] [--section <menu>]` | save the config to a local .rsc (path + sha256 only); `diff` = what changed since the last save |
-| `npx -y mikrotik-axi pppoe restart <name>` | WRITE: restart one PPPoE session (dry-run unless --confirm) |
-| `npx -y mikrotik-axi arp flush <address>` | WRITE: drop a dynamic ARP entry (dry-run unless --confirm) |
-| `npx -y mikrotik-axi addr-list add\|remove <list> <address>` | WRITE: one firewall address-list entry (dry-run unless --confirm) |
-| `npx -y mikrotik-axi revert <snapshot-file>` | WRITE: undo a change from its snapshot (dry-run unless --confirm) |
+| `mikrotik-axi home` | health summary + alerts (same as no arguments; accepts flags) |
+| `mikrotik-axi devices` | every profile device: identity check, version, reachability |
+| `mikrotik-axi health` | identity, board, version, uptime, cpu, memory, temperature, update status |
+| `mikrotik-axi wan [ips]` | PPPoE sessions per physical line; `ips` = public IP per session |
+| `mikrotik-axi routes <defaults\|rules>` | default routes per routing-table; /routing/rule vs mangle |
+| `mikrotik-axi dhcp [leases <server> \| move …]` | DHCP servers, bound leases, pool usage; WRITE: `move` one static reservation |
+| `mikrotik-axi vlans` | VLAN interfaces with addresses |
+| `mikrotik-axi iface [--type t]` | interfaces, running state, byte counters |
+| `mikrotik-axi fw <filter\|nat\|mangle\|raw> [check \| enable\|disable <.id>]` | firewall rules in order; mangle MSS/mark audit; WRITE: enable/disable a rule |
+| `mikrotik-axi services` | management services and their real ACL (available-from) |
+| `mikrotik-axi audit` | security audit: plaintext services, admin user, PPTP, open DNS/SNMP, UPnP, RouterBOOT… |
+| `mikrotik-axi ping <address> [--interface i \| --each-wan]` | ping FROM the router; --each-wan finds PPPoE sessions that run but lost their ISP route (needs policy test) |
+| `mikrotik-axi traceroute <address> [--interface i]` | traceroute FROM the router (needs policy test) |
+| `mikrotik-axi log [--topic t] [--since 1h] [--grep re]` | recent router log |
+| `mikrotik-axi export [diff] [--section <menu>]` | save the config to a local .rsc (path + sha256 only); `diff` = what changed since the last save |
+| `mikrotik-axi pppoe restart <name>` | WRITE: restart one PPPoE session (dry-run unless --confirm) |
+| `mikrotik-axi arp flush <address>` | WRITE: drop a dynamic ARP entry (dry-run unless --confirm) |
+| `mikrotik-axi addr-list add\|remove <list> <address>` | WRITE: one firewall address-list entry (dry-run unless --confirm) |
+| `mikrotik-axi revert <snapshot-file>` | WRITE: undo a change from its snapshot (dry-run unless --confirm) |
 
 Every command accepts `--device <name>`, `--fields a,b`, `--full` (no row limit or text
 truncation) and `--help`. Lists longer than 50 rows print `count: 50 of N total`.
