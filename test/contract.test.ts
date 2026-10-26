@@ -55,6 +55,20 @@ describe("AXI contract", () => {
     expect(out).toMatch(/^error: Flags must come after the command/m);
   });
 
+  // Lệnh `update` của SDK chạy `npm install -g mikrotik-axi@latest` — thay bản đã rà soát bằng gói npm.
+  it.each([["update"], ["update", "--check"], ["update", "--help"]])("%s is refused, never touches npm", async (...argv) => {
+    const { out, code } = await runCli(argv);
+    expect(code).toBe(1);
+    expect(out).toMatch(/^code: UPDATE_DISABLED$/m);
+    expect(out).toContain("git pull");
+  });
+
+  it("--help does not advertise the SDK self-update", async () => {
+    const { out } = await runCli(["--help"]);
+    expect(out).not.toContain("built-in");
+    expect(out).not.toMatch(/^ {2}update/m);
+  });
+
   it("errors go to stdout, not stderr", async () => {
     const { out, err, code } = await runCli(["health", "--device", "zz"], { transport: router() });
     expect(code).toBe(2);

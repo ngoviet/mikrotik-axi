@@ -12,7 +12,8 @@ export type ErrorCode =
   | "IDENTITY_MISMATCH"
   | "ROS_ERROR"
   | "WRITE_REFUSED"
-  | "SETUP_FAILED";
+  | "SETUP_FAILED"
+  | "UPDATE_DISABLED";
 
 export function axiError(message: string, code: ErrorCode, help: string[] = []): AxiError {
   return new AxiError(message, code, help);
