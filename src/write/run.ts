@@ -1,6 +1,6 @@
 import type { GlobalFlags } from "../args.js";
 import { connect, type DeviceContext, type Runtime } from "../context.js";
-import { effectiveEnv } from "../config/env.js";
+import { effectiveEnv, readOnlyEnabled } from "../config/env.js";
 import { AxiError, fail, type ErrorCode } from "../errors.js";
 import { describeBody, type WriteOp } from "./ops.js";
 import { saveSnapshot, snapshotRoot } from "./snapshot.js";
@@ -25,7 +25,8 @@ export async function connectForWrite(global: GlobalFlags, rt: Runtime): Promise
  */
 export async function runWrite(ctx: DeviceContext, op: WriteOp, confirm: boolean, rt: Runtime): Promise<Record<string, unknown>> {
   const env = effectiveEnv(rt.env);
-  const readOnly = env["MIKROTIK_AXI_READ_ONLY"] === "1";
+  const readOnly = readOnlyEnabled(env);
+  const readOnlyNote = `MIKROTIK_AXI_READ_ONLY=${env["MIKROTIK_AXI_READ_ONLY"]}`;
   const head = { device: `${ctx.name} (identity ${ctx.identity} verified)`, target: op.target };
 
   if (op.noop) return { result: "no-op", ...head, reason: op.noop };
@@ -40,12 +41,12 @@ export async function runWrite(ctx: DeviceContext, op: WriteOp, confirm: boolean
       revert: describeRevert(op),
       ...(op.warnings.length ? { warnings: op.warnings } : {}),
       help: readOnly
-        ? ["Writes are disabled here (MIKROTIK_AXI_READ_ONLY=1)"]
+        ? [`Writes are disabled here (${readOnlyNote})`]
         : ["Run the same command with --confirm to apply"],
     };
   }
 
-  if (readOnly) fail("writes are disabled (MIKROTIK_AXI_READ_ONLY=1)", "WRITE_REFUSED");
+  if (readOnly) fail(`writes are disabled (${readOnlyNote})`, "WRITE_REFUSED");
 
   // Snapshot TRƯỚC khi ghi: ghi hỏng giữa chừng vẫn có đường lui.
   const snapshot = saveSnapshot(snapshotRoot(env, rt.platform), {

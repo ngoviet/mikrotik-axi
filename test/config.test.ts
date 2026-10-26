@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AxiError } from "axi-sdk-js";
 import { describe, expect, it } from "vitest";
-import { effectiveEnv, parseEnvFile, readCredentials } from "../src/config/env.js";
+import { effectiveEnv, parseEnvFile, readCredentials, readOnlyEnabled } from "../src/config/env.js";
 import { loadProfile, profilePath, selectDevice, validateProfile } from "../src/config/profile.js";
 
 function catchAxi(fn: () => unknown): AxiError {
@@ -95,6 +95,15 @@ describe("credentials", () => {
     const env = effectiveEnv({ MIKROTIK_AXI_ENV_FILE: p, MIKROTIK_AXI_USER: "from-env" });
     expect(env["MIKROTIK_AXI_USER"]).toBe("from-env");
     expect(env["MIKROTIK_AXI_PASS"]).toBe("file-pass");
+  });
+
+  it("MIKROTIK_AXI_READ_ONLY is on for any value but empty/0/false/no/off", () => {
+    for (const on of ["1", "true", "TRUE", "yes", "on", " 1 ", "anything"]) {
+      expect(readOnlyEnabled({ MIKROTIK_AXI_READ_ONLY: on }), on).toBe(true);
+    }
+    for (const off of [undefined, "", " ", "0", "false", "No", "OFF"]) {
+      expect(readOnlyEnabled({ MIKROTIK_AXI_READ_ONLY: off }), String(off)).toBe(false);
+    }
   });
 
   it("missing credentials name the variables, never print values", () => {

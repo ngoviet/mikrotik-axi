@@ -104,6 +104,20 @@ describe("write flow (§6)", () => {
     expect(writes()).toHaveLength(0);
   });
 
+  // Chỉ nhận đúng "1" là fail-open: đặt `=true` vẫn ghi được.
+  it.each(["true", "yes", "ON", " 1 "])("MIKROTIK_AXI_READ_ONLY=%j also refuses --confirm", async (value) => {
+    const real = await cli(["fw", "filter", "disable", ISOLATE(), "--confirm"], { env: { MIKROTIK_AXI_READ_ONLY: value } });
+    expect(real.code).toBe(1);
+    expect(real.out).toMatch(/^code: WRITE_REFUSED$/m);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("MIKROTIK_AXI_READ_ONLY=0 leaves writes enabled", async () => {
+    const real = await cli(["fw", "filter", "disable", ISOLATE(), "--confirm"], { env: { MIKROTIK_AXI_READ_ONLY: "0" } });
+    expect(real.code).toBe(0);
+    expect(real.out).toMatch(/^result: applied$/m);
+  });
+
   it("--no-identity-check is rejected for writes", async () => {
     const { code, out } = await cli(["fw", "filter", "disable", ISOLATE(), "--no-identity-check"]);
     expect(code).toBe(2);

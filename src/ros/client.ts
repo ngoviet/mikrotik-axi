@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readOnlyEnabled } from "../config/env.js";
 import { axiError, fail, redact } from "../errors.js";
 import { assertMenu, isSingleton } from "./menus.js";
 import { toBool, type RosRecord } from "./normalize.js";
@@ -313,8 +314,8 @@ export class RosClient {
   // ---- ghi (dùng bởi lớp write/ ở M3; ở đây chỉ mã hoá bẫy + chốt chặn cuối) ----
 
   private assertWriteAllowed(): void {
-    if (this.env["MIKROTIK_AXI_READ_ONLY"] === "1") {
-      fail("writes are disabled (MIKROTIK_AXI_READ_ONLY=1)", "WRITE_REFUSED");
+    if (readOnlyEnabled(this.env)) {
+      fail(`writes are disabled (MIKROTIK_AXI_READ_ONLY=${this.env["MIKROTIK_AXI_READ_ONLY"]})`, "WRITE_REFUSED");
     }
     if (!this.verified?.strict) {
       fail(`identity of ${this.conn.name} not verified: writes always require the identity check`, "WRITE_REFUSED");

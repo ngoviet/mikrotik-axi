@@ -36,6 +36,15 @@ export function effectiveEnv(env: Env = process.env): Env {
   return { ...parseEnvFile(text), ...stripUndefined(env) };
 }
 
+/**
+ * MIKROTIK_AXI_READ_ONLY bật khi có giá trị bất kỳ trừ rỗng/0/false/no/off. Chỉ nhận đúng "1" là
+ * fail-open: người đặt `=true` tin là đã khoá mà lệnh ghi vẫn chạy.
+ */
+export function readOnlyEnabled(env: Env): boolean {
+  const v = env["MIKROTIK_AXI_READ_ONLY"]?.trim().toLowerCase();
+  return v !== undefined && !["", "0", "false", "no", "off"].includes(v);
+}
+
 function stripUndefined(env: Env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) if (v !== undefined) out[k] = v;

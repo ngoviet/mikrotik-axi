@@ -128,8 +128,8 @@ describe("trap #6 — dynamic objects cannot be modified", () => {
 });
 
 describe("write safety net", () => {
-  it("refuses writes when MIKROTIK_AXI_READ_ONLY=1", async () => {
-    const { client, router } = setup(filter(), { MIKROTIK_AXI_READ_ONLY: "1" });
+  it.each(["1", "true", "yes"])("refuses writes when MIKROTIK_AXI_READ_ONLY=%s", async (value) => {
+    const { client, router } = setup(filter(), { MIKROTIK_AXI_READ_ONLY: value });
     expect((await axiErr(client.add("/ip/firewall/filter", { chain: "forward" }))).code).toBe("WRITE_REFUSED");
     expect(router.requests).toHaveLength(0);
   });
