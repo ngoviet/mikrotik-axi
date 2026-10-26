@@ -131,7 +131,7 @@ export function validateProfile(data: unknown, path = "profile", knownAlertIds: 
       if (e["pppoe_running"] !== undefined && !Number.isInteger(e["pppoe_running"])) bad(`${at}.expect.pppoe_running`, "must be an integer");
       optString(e, "main_default_gateway", `${at}.expect`, bad);
     }
-    if (d["protected"] !== undefined && !isObject(d["protected"])) bad(`${at}.protected`, "must be an object");
+    if (d["protected"] !== undefined) validateProtected(d["protected"], `${at}.protected`, bad);
     if (d["alerts"] !== undefined) {
       const dis = isObject(d["alerts"]) ? (d["alerts"] as Record<string, unknown>)["disabled"] : null;
       if (dis !== undefined && !(Array.isArray(dis) && dis.every((x) => typeof x === "string" && knownAlertIds.includes(x)))) {
@@ -174,4 +174,26 @@ function isStringMap(v: unknown): boolean {
 
 function optString(o: Record<string, unknown>, key: string, at: string, bad: (w: string, m: string) => never): void {
   if (o[key] !== undefined && typeof o[key] !== "string") bad(`${at}.${key}`, "must be a string");
+}
+
+const PROTECTED_KEYS = new Set(["nat_dst_ports", "comment_prefixes"]);
+
+/**
+ * `protected` phải fail-closed: kiểu sai từng âm thầm tắt bảo vệ — cổng ghi dạng chuỗi ("80") không
+ * bao giờ khớp số 80, khoá gõ sai tên bị bỏ qua.
+ */
+function validateProtected(p: unknown, at: string, bad: (w: string, m: string) => never): void {
+  if (!isObject(p)) bad(at, "must be an object");
+  const o = p as Record<string, unknown>;
+  for (const key of Object.keys(o)) {
+    if (!PROTECTED_KEYS.has(key)) bad(`${at}.${key}`, `is not a known key (known: ${[...PROTECTED_KEYS].join(", ")})`);
+  }
+  const ports = o["nat_dst_ports"];
+  if (ports !== undefined && !(Array.isArray(ports) && ports.every((x) => Number.isInteger(x) && x >= 1 && x <= 65535))) {
+    bad(`${at}.nat_dst_ports`, "must list port numbers 1-65535 (numbers, not strings)");
+  }
+  const prefixes = o["comment_prefixes"];
+  if (prefixes !== undefined && !(Array.isArray(prefixes) && prefixes.every((x) => typeof x === "string" && x !== ""))) {
+    bad(`${at}.comment_prefixes`, "must list non-empty strings");
+  }
 }

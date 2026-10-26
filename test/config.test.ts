@@ -56,6 +56,14 @@ describe("profile validation", () => {
     [{ devices: { a: { url: "https://x", expect_identiy: "X" } } }, "devices.a.expect_identiy is not a known key"],
     [{ devices: { a: { url: "https://x", tls: { self_signed_pin_sha256: "abc" } } } }, "self_signed_pin_sha256"],
     [{ default: "b", devices: { a: { url: "https://x" } } }, "default must name one of: a"],
+    // `protected` sai kiểu từng âm thầm tắt bảo vệ ⇒ phải dừng ngay khi nạp profile.
+    [{ devices: { a: { url: "https://x", protected: { nat_dst_ports: ["80", "443"] } } } }, "devices.a.protected.nat_dst_ports"],
+    [{ devices: { a: { url: "https://x", protected: { nat_dst_ports: [0] } } } }, "port numbers 1-65535"],
+    [{ devices: { a: { url: "https://x", protected: { nat_dst_ports: 443 } } } }, "devices.a.protected.nat_dst_ports"],
+    [{ devices: { a: { url: "https://x", protected: { comment_prefixes: "HA_" } } } }, "devices.a.protected.comment_prefixes"],
+    [{ devices: { a: { url: "https://x", protected: { comment_prefixes: [""] } } } }, "must list non-empty strings"],
+    [{ devices: { a: { url: "https://x", protected: { comment_prefix: ["HA_"] } } } }, "devices.a.protected.comment_prefix is not a known key"],
+    [{ devices: { a: { url: "https://x", protected: [] } } }, "devices.a.protected must be an object"],
   ])("rejects %j", (data, msg) => {
     const e = catchAxi(() => validateProfile(data));
     expect(e.code).toBe("CONFIG_ERROR");
