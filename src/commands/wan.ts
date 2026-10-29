@@ -1,8 +1,9 @@
 import { parseCommandArgs } from "../args.js";
+import { ipByInterface, runningWithoutIp } from "../checks/wan.js";
 import { connect, type Runtime } from "../context.js";
 import { fail } from "../errors.js";
 import type { RosClient } from "../ros/client.js";
-import { toBool, toNumber } from "../ros/normalize.js";
+import { toBool, toNumber, type RosRecord } from "../ros/normalize.js";
 import { naturalCompare } from "../views/format.js";
 import { assertFields, renderList } from "../views/list.js";
 
@@ -90,11 +91,20 @@ export async function readWan(client: RosClient, lineMap: Record<string, string>
   };
 }
 
-/** Một dòng cho home view: "40/40 pppoe running · lines 8/8/8/8/8". */
-export function wanLine(w: WanSummary): string {
+/** /ip/address — `wan ips` và home view (dòng wan, luật pppoe-no-ip) đọc cùng một kiểu. */
+export function readAddresses(client: RosClient): Promise<RosRecord[]> {
+  return client.list("/ip/address", { proplist: ["address", "interface", "disabled"] });
+}
+
+/**
+ * Một dòng cho home view: "40/40 pppoe running · 40 with IP · lines 8/8/8/8/8". `with IP` chỉ đếm
+ * phiên đang chạy (running mà mất IP vẫn không đi được) và chỉ in khi đọc được /ip/address.
+ */
+export function wanLine(w: WanSummary, ipOf?: Map<string, string>): string {
   if (w.total === 0 && w.disabled === 0) return "no pppoe clients";
   let s = `${w.running}/${w.total} pppoe running`;
   if (w.disabled) s += ` (${w.disabled} disabled)`;
+  if (ipOf) s += ` · ${w.running - runningWithoutIp(w, ipOf).length} with IP`;
   if (w.lines.length > 1) {
     s += ` · lines ${w.lines.map((l) => l.running).join("/")}`;
     const short = w.lines.filter((l) => l.running < l.total);
@@ -156,12 +166,8 @@ async function wanSessions(client: RosClient, lineMap: Record<string, string> | 
 }
 
 async function wanIps(client: RosClient, lineMap: Record<string, string> | undefined, global: Parameters<typeof renderList>[1]) {
-  const [wan, addrs] = await Promise.all([readWan(client, lineMap), client.list("/ip/address", { proplist: ["address", "interface", "disabled"] })]);
-  const ipOf = new Map<string, string>();
-  for (const a of addrs) {
-    if (toBool(a["disabled"], "disabled") || !a["interface"] || !a["address"]) continue;
-    ipOf.set(a["interface"], a["address"].replace(/\/32$/, ""));
-  }
+  const [wan, addrs] = await Promise.all([readWan(client, lineMap), readAddresses(client)]);
+  const ipOf = ipByInterface(addrs);
   const rows = wan.sessions.filter((s) => !s.disabled).map((s) => ({ name: s.name, line: s.line, public_ip: ipOf.get(s.name) ?? "" }));
   const byIp = new Map<string, string[]>();
   for (const r of rows) if (r.public_ip) byIp.set(r.public_ip, [...(byIp.get(r.public_ip) ?? []), r.name]);

@@ -33,7 +33,7 @@ Run \`${RUN}\` with no arguments. It prints the home view:
 
 - \`device\`: profile name, identity check, RouterOS version, uptime
 - \`health\`: cpu, memory, temperature
-- \`wan\`: PPPoE sessions running and per physical line
+- \`wan\`: PPPoE sessions running, how many of them have an IPv4 address, and per physical line
 - \`main_default\`: active default route(s) of table \`main\`
 - \`dhcp\`: servers and bound leases
 - \`alerts[n]{id,message}\`: findings from the checks below (one per line)

@@ -30,6 +30,51 @@ describe("alerts on the CCR2004 fixture (mirrors the documented real state)", ()
     expect(out).toContain("pppoe-down,40/41 pppoe running");
   });
 
+  // Router một phiên: pppoe1 thẳng trên ether1. Không truyền address ⇒ /ip/address không có dòng cho pppoe1.
+  const onePppoe = (address?: string) => (ds: Dataset) => {
+    ds["/interface/pppoe-client"] = [{ ".id": "*1", name: "pppoe1", interface: "ether1", running: "true", disabled: "false" }];
+    if (address) (ds["/ip/address"] as Rows).push({ ".id": "*2", address, network: "100.64.0.1", interface: "pppoe1", dynamic: "true", disabled: "false" });
+  };
+
+  it("pppoe-no-ip: the session runs but /ip/address has nothing for its interface", async () => {
+    const { ids, out } = await alertIds(onePppoe());
+    expect(ids[0]).toBe("pppoe-no-ip");
+    expect(out).toContain('pppoe-no-ip,"1 running pppoe session(s) without an IPv4 address carry no traffic: pppoe1"');
+    expect(out).toMatch(/^wan: 1\/1 pppoe running · 0 with IP$/m);
+    expect(out).toMatch(/^help\[2\]: Run `mikrotik-axi wan ips` for public IPs per session,/m);
+  });
+
+  it("pppoe-no-ip stays quiet when the session has its address", async () => {
+    const { ids, out } = await alertIds(onePppoe("198.51.100.17/32"));
+    expect(ids).toEqual(BASELINE);
+    expect(out).toMatch(/^wan: 1\/1 pppoe running · 1 with IP$/m);
+  });
+
+  it("pppoe-no-ip names only running sessions; a disabled address counts as none", async () => {
+    const { ids, out } = await alertIds((ds) => {
+      const p = ds["/interface/pppoe-client"] as Rows;
+      p.find((r) => r["name"] === "pppoe-out20")!["running"] = "false";
+      const a = ds["/ip/address"] as Rows;
+      a.find((x) => x["interface"] === "pppoe-out5")!["disabled"] = "true";
+      ds["/ip/address"] = a.filter((x) => !["pppoe-out17", "pppoe-out20"].includes(x["interface"]!));
+    });
+    // pppoe-out20 không chạy ⇒ việc của pppoe-down; pppoe-out241 đã tắt ⇒ không tính.
+    expect(ids.slice(0, 2)).toEqual(["pppoe-down", "pppoe-no-ip"]);
+    expect(out).toContain('pppoe-no-ip,"2 running pppoe session(s) without an IPv4 address carry no traffic: pppoe-out5, pppoe-out17"');
+    expect(out).toContain('wan: "39/40 pppoe running (1 disabled) · 37 with IP · lines 8/8/7/8/8 (short: Line 3 7/8)"');
+  });
+
+  it("unreadable /ip/address skips pppoe-no-ip and drops only the IP count", async () => {
+    const ds = loadDataset("ccr2004");
+    const router = fakeRouter(ds, CREDS, {
+      fail: { "/ip/address": { status: 403, headers: { "content-type": "application/json" }, body: "{}" } },
+    });
+    const { out, code } = await runCli([], { transport: router.transport });
+    expect(code).toBe(0);
+    expect(out).toMatch(/^wan: 40\/40 pppoe running \(1 disabled\) · lines 8\/8\/8\/8\/8$/m);
+    expect(out).toMatch(/^checks_skipped: pppoe-no-ip \(data unavailable\)$/m);
+  });
+
   it("main-default fires on two active defaults and on an unexpected gateway", async () => {
     const two = await alertIds((ds) => {
       (ds["/ip/route"] as Rows).find((r) => r["gateway"] === "pppoe-out2" && r["routing-table"] === "main")!["active"] = "true";
@@ -123,13 +168,14 @@ describe("alerts on the CCR2004 fixture (mirrors the documented real state)", ()
     delete m[0]!["tcp-mss"];
     m.push(m.splice(3, 1)[0]!);
     (ds["/interface/pppoe-client"] as Rows).slice(0, 3).forEach((p) => (p["running"] = "false"));
+    ds["/ip/address"] = (ds["/ip/address"] as Rows).filter((a) => a["interface"] !== "pppoe-out10");
     const { out } = await runCli([], { transport: fakeRouter(ds, CREDS).transport });
     expect(out.trimEnd().split("\n").length).toBeLessThanOrEqual(20);
     expect(out).toMatch(/^ {2}more,"?\d+ more/m);
   });
 
   it("profile validation knows every rule id", () => {
-    expect(RULE_IDS).toHaveLength(11);
+    expect(RULE_IDS).toHaveLength(12);
   });
 });
 

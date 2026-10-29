@@ -4,7 +4,7 @@ import { readRules, MANGLE_PROPLIST, RULE_PROPLIST } from "./commands/fw.js";
 import { readResource, readTemperature } from "./commands/health.js";
 import { readDefaultRoutes } from "./commands/routes.js";
 import { readReverseProxyRules, readServices } from "./commands/services.js";
-import { readWan } from "./commands/wan.js";
+import { readAddresses, readWan } from "./commands/wan.js";
 import type { DeviceProfile } from "./config/profile.js";
 import type { RosClient } from "./ros/client.js";
 
@@ -29,6 +29,7 @@ export async function loadSnapshot(client: RosClient, device: DeviceProfile): Pr
     temp: readTemperature(client),
     update: client.single("/system/package/update", { proplist: ["channel", "installed-version", "latest-version"] }),
     wan: readWan(client, device.line_map),
+    addresses: readAddresses(client),
     routes: readDefaultRoutes(client),
     dhcp: readDhcp(client),
     mangle: readRules(client, "mangle", MANGLE_PROPLIST),

@@ -6,12 +6,15 @@ import { formatDuration, toBool, type RosRecord } from "../ros/normalize.js";
 import { classifyOpen } from "./services.js";
 import { naturalCompare } from "../views/format.js";
 import { duplicateMarks, mssAfterAccept, mssRaise, zeroHitGroups } from "./firewall.js";
+import { ipByInterface, runningWithoutIp } from "./wan.js";
 
 /** Dữ liệu đã tải cho home view. Luật KHÔNG được gọi REST thêm (§7). */
 export interface CheckData {
   resource: Health;
   update: RosRecord;
   wan: WanSummary;
+  /** /ip/address — IP của từng phiên PPPoE (đọc riêng: hỏng thì chỉ mất pppoe-no-ip, không mất dòng wan). */
+  addresses: RosRecord[];
   routes: Map<string, DefaultRoute[]>;
   mangle: RosRecord[];
   filter: RosRecord[];
@@ -53,6 +56,15 @@ export const RULES: readonly Rule[] = [
       const expected = device.expect?.pppoe_running ?? wan.total;
       if (wan.running >= expected) return null;
       return `${wan.running}/${expected} pppoe running${wan.down.length ? ` (down: ${list(wan.down)})` : ""}`;
+    },
+  },
+  {
+    id: "pppoe-no-ip",
+    summary: "a running PPPoE session has no IPv4 address in /ip/address (connected, yet carries no traffic)",
+    needs: ["wan", "addresses"],
+    run: ({ wan, addresses }) => {
+      const bare = runningWithoutIp(wan, ipByInterface(addresses));
+      return bare.length ? `${bare.length} running pppoe session(s) without an IPv4 address carry no traffic: ${list(bare)}` : null;
     },
   },
   {

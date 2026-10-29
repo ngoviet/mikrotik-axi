@@ -27,7 +27,7 @@ describe("home view", () => {
       [
         'device: "ccr2004 (identity CCR2004 ok, RouterOS 7.24.4 (stable), up 12d4h)"',
         'health: "cpu 6%, mem 18%, temp 47C"',
-        "wan: 40/40 pppoe running (1 disabled) · lines 8/8/8/8/8",
+        "wan: 40/40 pppoe running (1 disabled) · 40 with IP · lines 8/8/8/8/8",
         "main_default: pppoe-out1 (1 active of 40)",
         "dhcp: 43 servers · 233 bound",
         "alerts[6]{id,message}:",
@@ -64,7 +64,8 @@ describe("home view", () => {
       for (const name of ["pppoe-out17", "pppoe-out20"]) rows.find((r) => r["name"] === name)!["running"] = "false";
     });
     const { out } = await runCli([], { transport: router.transport });
-    expect(out).toContain('wan: "38/40 pppoe running (1 disabled) · lines 8/8/6/8/8 (short: Line 3 6/8)"');
+    // Fixture vẫn giữ địa chỉ của 2 phiên down ⇒ "with IP" chỉ đếm phiên đang chạy: 38, không phải 40.
+    expect(out).toContain('wan: "38/40 pppoe running (1 disabled) · 38 with IP · lines 8/8/6/8/8 (short: Line 3 6/8)"');
     expect(out).toContain('wan_down: "pppoe-out17, pppoe-out20"');
   });
 

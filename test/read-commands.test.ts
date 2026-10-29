@@ -32,6 +32,17 @@ describe("wan", () => {
     expect(out).toMatch(/^shared_ips: "203\.0\.113\.103 \(pppoe-out3, pppoe-out9\)"$/m);
   });
 
+  it("wan ips counts sessions with an IP and names those without", async () => {
+    const all = await run(["wan", "ips"]);
+    expect(all.out).toMatch(/^with_ip: 40\/40$/m);
+    expect(all.out).not.toContain("without_ip");
+    const { out } = await run(["wan", "ips"], (ds) => {
+      ds["/ip/address"] = (ds["/ip/address"] as Rows).filter((x) => x["interface"] !== "pppoe-out9");
+    });
+    expect(out).toMatch(/^with_ip: 39\/40$/m);
+    expect(out).toMatch(/^without_ip: pppoe-out9$/m);
+  });
+
   it("unknown sub-command and field exit 2 before any request", async () => {
     const a = await run(["wan", "nope"]);
     expect(a.code).toBe(2);

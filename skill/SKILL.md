@@ -17,7 +17,7 @@ Run `mikrotik-axi` with no arguments. It prints the home view:
 
 - `device`: profile name, identity check, RouterOS version, uptime
 - `health`: cpu, memory, temperature
-- `wan`: PPPoE sessions running and per physical line
+- `wan`: PPPoE sessions running, how many of them have an IPv4 address, and per physical line
 - `main_default`: active default route(s) of table `main`
 - `dhcp`: servers and bound leases
 - `alerts[n]{id,message}`: findings from the checks below (one per line)
@@ -58,6 +58,7 @@ truncation) and `--help`. Lists longer than 50 rows print `count: 50 of N total`
 | id | Fires when |
 | --- | --- |
 | `pppoe-down` | fewer PPPoE sessions running than expected (profile expect.pppoe_running, else all enabled) |
+| `pppoe-no-ip` | a running PPPoE session has no IPv4 address in /ip/address (connected, yet carries no traffic) |
 | `main-default` | active defaults of table main do not egress via exactly one interface (recursive defaults resolved), or it differs from expect.main_default_gateway |
 | `no-netwatch` | on PPPoE routers: nothing would notice the main default losing the Internet behind a live session |
 | `mss-order` | a change-mss rule sits after the first accept of its mangle chain and never runs |

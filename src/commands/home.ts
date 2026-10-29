@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { AxiError } from "axi-sdk-js";
 import { parseCommandArgs } from "../args.js";
 import { runChecks } from "../checks/index.js";
+import { ipByInterface } from "../checks/wan.js";
 import { connect, type Runtime } from "../context.js";
 import { formatDuration } from "../ros/normalize.js";
 import { loadSnapshot, type HomeData } from "../snapshot.js";
@@ -26,6 +27,7 @@ type Out = Record<string, unknown>;
 // Gợi ý bước tiếp theo theo cảnh báo đang có (ưu tiên trên xuống).
 const HINTS: Array<[RegExp, string]> = [
   [/^pppoe-down/, "Run `mikrotik-axi wan` for per-session status"],
+  [/^pppoe-no-ip/, "Run `mikrotik-axi wan ips` for public IPs per session"],
   [/^(mss-order|mss-raise|dup-mark)/, "Run `mikrotik-axi fw mangle check` to audit rule order"],
   [/^(main-default|no-netwatch)/, "Run `mikrotik-axi routes defaults` for default routes per table"],
   [/^service-open/, "Run `mikrotik-axi services` for management service ACLs"],
@@ -57,7 +59,7 @@ export async function homeView(args: string[], rt: Runtime): Promise<Out> {
     const out: Out = {
       device: `${ctx.name} (${deviceLine.join(", ")})`,
       health: res ? healthLine(res, data.temp === undefined ? "n/a" : `${data.temp}C`) : err("resource"),
-      wan: data.wan ? wanLine(data.wan) : err("wan"),
+      wan: data.wan ? wanLine(data.wan, data.addresses && ipByInterface(data.addresses)) : err("wan"),
     };
     if (data.wan?.down.length) {
       out["wan_down"] = data.wan.down.length > 8 ? `${data.wan.down.slice(0, 8).join(", ")}, …` : data.wan.down.join(", ");
