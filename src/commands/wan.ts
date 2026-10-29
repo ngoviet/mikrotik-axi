@@ -38,17 +38,26 @@ export interface WanSummary {
 
 const MAX_HOPS = 6;
 
+/** Tên mặc định của cổng vật lý RouterOS (ether1, sfp-sfpplus1, sfp28-1, qsfp28-1-1, combo1). */
+const PHYSICAL_PORT = /^(ether\d+|sfp\d+|sfp-sfpplus\d+|sfp28-\d+|qsfp28-\d+-\d+|qsfpplus\d+-\d+|combo\d+)$/;
+
 /**
  * Cổng vật lý của mỗi phiên PPPoE do TOOL tự suy: pppoe-outN.interface → vrrpN (→ vlan…) →
  * etherX. Profile chỉ đặt nhãn (line_map). Lý do: quan hệ phiên↔line đã từng đổi (out32 chuyển
  * Line 5 → Line 4); chép tay vào profile sẽ lặng lẽ sai.
  */
 export async function readWan(client: RosClient, lineMap: Record<string, string> = {}): Promise<WanSummary> {
-  const [pppoe, vrrp, vlan] = await Promise.all([
-    client.list("/interface/pppoe-client", { proplist: ["name", "interface", "running", "disabled"] }),
-    client.list("/interface/vrrp", { proplist: ["name", "interface"] }),
-    client.list("/interface/vlan", { proplist: ["name", "interface"] }),
-  ]);
+  const pppoe = await client.list("/interface/pppoe-client", { proplist: ["name", "interface", "running", "disabled"] });
+  // Mọi phiên nằm thẳng trên cổng mang tên mặc định ⇒ không cần lần theo vrrp/vlan, bỏ 2 request
+  // thuộc nhóm menu bị chặn khi client khác (Home Assistant, WinBox) giữ router bận. Interface ảo
+  // hoặc cổng đã đổi tên ⇒ đọc như cũ (đổi lại: thêm một lượt chờ sau pppoe-client).
+  const direct = pppoe.every((p) => PHYSICAL_PORT.test(p["interface"] ?? ""));
+  const [vrrp, vlan]: [RosRecord[], RosRecord[]] = direct
+    ? [[], []]
+    : await Promise.all([
+        client.list("/interface/vrrp", { proplist: ["name", "interface"] }),
+        client.list("/interface/vlan", { proplist: ["name", "interface"] }),
+      ]);
   const parent = new Map<string, string>();
   for (const r of [...vrrp, ...vlan]) {
     if (r["name"] && r["interface"]) parent.set(r["name"], r["interface"]);

@@ -43,6 +43,30 @@ describe("wan", () => {
     expect(out).toMatch(/^without_ip: pppoe-out9$/m);
   });
 
+  it("sessions sitting directly on a physical port skip the vrrp/vlan reads", async () => {
+    const { out, requests } = await run(["wan"], (ds) => {
+      ds["/interface/pppoe-client"] = [{ ".id": "*1", name: "pppoe1", interface: "ether1", running: "true", disabled: "false" }];
+    });
+    const paths = requests.map((r) => r.url.pathname);
+    expect(paths).not.toContain("/rest/interface/vrrp");
+    expect(paths).not.toContain("/rest/interface/vlan");
+    expect(out).toContain("lines[1]{line,port,running,total}:\n  Line 1,ether1,1,1\n");
+  });
+
+  it("one session on a virtual interface still follows vrrp/vlan to its port", async () => {
+    const { out, requests } = await run(["wan"], (ds) => {
+      ds["/interface/pppoe-client"] = [
+        { ".id": "*1", name: "pppoe1", interface: "ether2", running: "true", disabled: "false" },
+        { ".id": "*2", name: "pppoe-out2", interface: "vrrp2", running: "true", disabled: "false" },
+      ];
+    });
+    const paths = requests.map((r) => r.url.pathname);
+    expect(paths).toContain("/rest/interface/vrrp");
+    expect(paths).toContain("/rest/interface/vlan");
+    // vrrp2 nằm trên ether1 trong fixture.
+    expect(out).toContain("lines[2]{line,port,running,total}:\n  Line 1,ether1,1,1\n  Line 2,ether2,1,1\n");
+  });
+
   it("unknown sub-command and field exit 2 before any request", async () => {
     const a = await run(["wan", "nope"]);
     expect(a.code).toBe(2);
