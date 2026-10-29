@@ -1,19 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { commentGroup, duplicateMarks, mssAfterAccept, mssRaise, zeroHitGroups } from "../src/checks/firewall.js";
-import { RULE_IDS } from "../src/checks/index.js";
+import { RULE_IDS, RULES, type CheckData } from "../src/checks/index.js";
 import type { Dataset } from "./helpers/fake-router.js";
 import { fakeRouter, loadDataset } from "./helpers/fake-router.js";
 import { CREDS, runCli, TEST_PROFILE } from "./helpers/run.js";
 
 type Rows = Array<Record<string, string>>;
 
-async function alertIds(mutate?: (ds: Dataset) => void, profile: unknown = TEST_PROFILE): Promise<{ ids: string[]; out: string }> {
+async function alertIds(
+  mutate?: (ds: Dataset) => void,
+  profile: unknown = TEST_PROFILE,
+): Promise<{ ids: string[]; out: string; paths: string[] }> {
   const ds = loadDataset("ccr2004");
   mutate?.(ds);
-  const { out } = await runCli([], { transport: fakeRouter(ds, CREDS).transport, profile });
+  const router = fakeRouter(ds, CREDS);
+  const { out } = await runCli([], { transport: router.transport, profile });
   const block = /^alerts\[\d+\]\{id,message\}:\n((?: {2}.*\n)+)/m.exec(out)?.[1] ?? "";
-  return { ids: block.split("\n").filter(Boolean).map((l) => l.trim().split(",")[0]!), out };
+  const paths = router.requests.map((r) => r.url.pathname.replace(/^\/rest/, ""));
+  return { ids: block.split("\n").filter(Boolean).map((l) => l.trim().split(",")[0]!), out, paths };
 }
+
+const withDisabled = (disabled: string[]) => {
+  const profile = structuredClone(TEST_PROFILE) as typeof TEST_PROFILE & { devices: { ccr2004: { alerts?: object } } };
+  profile.devices.ccr2004.alerts = { disabled };
+  return profile;
+};
 
 const BASELINE = ["no-netwatch", "mac-server", "loop-protect", "zero-hit", "dup-mark", "version"];
 
@@ -150,6 +161,25 @@ describe("alerts on the CCR2004 fixture (mirrors the documented real state)", ()
     expect((await alertIds(undefined, profile)).ids).toEqual(["no-netwatch", "mac-server", "loop-protect", "dup-mark"]);
   });
 
+  it("a disabled check costs no request: filter/nat/raw feed only zero-hit, netwatch only no-netwatch", async () => {
+    const ONLY_FOR_DISABLED = ["/ip/firewall/filter", "/ip/firewall/nat", "/ip/firewall/raw", "/tool/netwatch"];
+    const all = await alertIds();
+    expect(all.paths).toEqual(expect.arrayContaining(ONLY_FOR_DISABLED));
+    const off = await alertIds(undefined, withDisabled(["zero-hit", "no-netwatch"]));
+    for (const p of ONLY_FOR_DISABLED) expect(off.paths).not.toContain(p);
+    // mangle vẫn cần cho mss-order/mss-raise/dup-mark; reverse-proxy là dữ liệu tùy chọn của service-open.
+    expect(off.paths).toEqual(expect.arrayContaining(["/ip/firewall/mangle", "/ip/reverse-proxy", "/ip/address"]));
+    expect(off.paths).toHaveLength(all.paths.length - ONLY_FOR_DISABLED.length);
+    expect(off.ids).toEqual(["mac-server", "loop-protect", "dup-mark", "version"]);
+    expect(off.out).not.toContain("checks_skipped");
+  });
+
+  it("disabling service-open also drops the /ip/service and /ip/reverse-proxy reads", async () => {
+    const { paths } = await alertIds(undefined, withDisabled(["service-open"]));
+    expect(paths).not.toContain("/ip/service");
+    expect(paths).not.toContain("/ip/reverse-proxy");
+  });
+
   it("missing data is reported as checks_skipped, not silently ignored", async () => {
     const ds = loadDataset("ccr2004");
     const router = fakeRouter(ds, CREDS, {
@@ -176,6 +206,41 @@ describe("alerts on the CCR2004 fixture (mirrors the documented real state)", ()
 
   it("profile validation knows every rule id", () => {
     expect(RULE_IDS).toHaveLength(12);
+  });
+});
+
+describe("rule data declarations (the snapshot loads only these)", () => {
+  it("each rule reads only what it declares in needs or optional", () => {
+    const sample: CheckData = {
+      resource: {},
+      update: {},
+      wan: { total: 0, running: 0, disabled: 0, down: [], lines: [], sessions: [] },
+      addresses: [],
+      routes: new Map(),
+      mangle: [],
+      filter: [],
+      nat: [],
+      raw: [],
+      services: [],
+      reverseProxyRules: 0,
+      macServer: {},
+      macWinbox: {},
+      netwatch: [],
+      bridgePorts: [],
+      ethernet: [],
+    };
+    for (const rule of RULES) {
+      const read = new Set<string>();
+      const data = new Proxy(sample, {
+        get: (target, key, receiver) => {
+          read.add(String(key));
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+      rule.run(data, { url: "https://192.0.2.1" });
+      const declared: string[] = [...rule.needs, ...(rule.optional ?? [])];
+      expect([...read].filter((k) => !declared.includes(k)), rule.id).toEqual([]);
+    }
   });
 });
 

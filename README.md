@@ -106,6 +106,9 @@ The profile fields:
 - `line_map` only labels ports. The tool derives which physical port each PPPoE session rides
   on by following pppoe → vrrp/vlan → port.
 - `protected` lists objects that write commands refuse to touch.
+- `alerts.disabled` silences alert ids. The home view and the session hook also skip the reads only
+  those checks need (the filter, nat and raw tables when `zero-hit` is off), so they answer sooner
+  while another client such as WinBox keeps the router busy.
 - `credential_env_write` (optional) names the variables of a user **with** the `write` policy. Only
   write commands use it; read commands and the session hook keep using `credential_env`, so the
   write-capable password is never loaded for a read.

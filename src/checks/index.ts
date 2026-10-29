@@ -37,6 +37,8 @@ export interface Rule {
   /** Một câu cho SKILL.md / tài liệu. */
   summary: string;
   needs: readonly DataKey[];
+  /** Đọc thêm nếu có; thiếu vẫn chạy (không vào checks_skipped). Snapshot vẫn tải chúng cho luật đang bật. */
+  optional?: readonly DataKey[];
   /** Trả thông điệp (không kèm id) hoặc null khi ổn. */
   run: (d: CheckData, device: DeviceProfile) => string | null;
 }
@@ -126,6 +128,7 @@ export const RULES: readonly Rule[] = [
     id: "service-open",
     summary: "an enabled /ip/service has an empty available-from (reverse-proxy with no rules is reported as idle, not open)",
     needs: ["services"],
+    optional: ["reverseProxyRules"],
     run: ({ services, reverseProxyRules }) => {
       // Bẫy #5: ACL thật ở available-from; `address` luôn rỗng nên không đọc.
       const { open, idle } = classifyOpen(services, reverseProxyRules);
