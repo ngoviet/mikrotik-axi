@@ -398,6 +398,13 @@ describe("failures after the write was sent", () => {
     expect(s["disabled"]).toBe("false");
   });
 
+  it("addr-list refuses leading-zero IPv4 before any request", async () => {
+    const { code, out } = await cli(["addr-list", "add", "AXI_TEST", "192.168.001.010", "--confirm"]);
+    expect(code).toBe(2);
+    expect(out).toContain("no leading zeros");
+    expect(writes()).toHaveLength(0);
+  });
+
   it("addr-list normalises a /32 host so verify and revert find the entry", async () => {
     const add = await cli(["addr-list", "add", "AXI_TEST", "192.0.2.9/32", "--confirm"]);
     expect(add.code).toBe(0);

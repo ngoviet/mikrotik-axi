@@ -181,6 +181,10 @@ export async function addrListCommand(args: string[], rt: Runtime): Promise<Reco
       "Run the command once per address",
     ]);
   }
+  // Octet có số 0 đứng đầu (192.168.001.010) là mơ hồ (có nơi đọc là bát phân): từ chối, không tự chuẩn hoá.
+  if (/^[\d./]+$/.test(raw) && /(^|\.)0\d/.test(raw)) {
+    fail(`addr-list: IPv4 must be dotted-decimal with no leading zeros, got ${raw}`, "VALIDATION_ERROR");
+  }
   const address = canonicalAddress(raw);
   const ctx = await connectForWrite(global, rt);
   const menu = "/ip/firewall/address-list";
